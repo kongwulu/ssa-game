@@ -29,7 +29,7 @@ jobs:
         run: |
           if [ ! -s index.html ]; then curl -fsSL --retry 3 -o index.html "https://aka.doubaocdn.com/s/GpJecBiuDz"; fi
           test "$(stat -c%s index.html)" -gt 9000000
-          head -c 64 index.html | grep -q "<!DOCTYPE html>"
+          head -c 64 index.html | grep -q "<!DOCTYPE html>" || exit 1
       - name: Ensure index committed
         run: |
           git config user.name "github-actions[bot]"
@@ -40,19 +40,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          set +e
           status=$(curl -sS -o resp.json -w "%{http_code}" -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/${GITHUB_REPOSITORY}/pages")
           if [ "$status" != "200" ]; then
             status=$(curl -sS -o resp.json -w "%{http_code}" -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/${GITHUB_REPOSITORY}/pages" -d '{"build_type":"workflow"}')
           fi
-          echo "enable status: $status"
-          head -c 800 resp.json
-          echo
-          printf 'status=%s\n' "$status" > pages-enable.log
-          cat resp.json | head -c 800 >> pages-enable.log
-          if [ "$status" != "200" ] && [ "$status" != "201" ]; then
+          set -e
+          { printf 'status=%s\n' "$status"; head -c 800 resp.json; printf '\n'; } > pages-enable.log
+          if [ "$status" != "200" ] && [ "$status" != "201" ] && [ "$status" != "409" ]; then
             git add pages-enable.log
-            git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Record Pages enable error" || true
-            git push || true
+            git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Record Pages enable error"
+            git push
             exit 1
           fi
       - name: Configure Pages
